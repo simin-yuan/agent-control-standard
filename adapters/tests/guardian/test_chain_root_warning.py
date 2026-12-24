@@ -66,3 +66,26 @@ def test_a_forged_session_id_cannot_add_a_log_line(fresh_state, capsys):
     lines = capsys.readouterr().err.splitlines()
     assert not any(line.startswith("[guardian] -> allow") for line in lines), lines
     assert any("WARNING" in line for line in lines), lines
+    assert "session=x\\x0a[guard" in lines[0], lines
+    assert len(lines) == 1, lines
+
+
+def test_a_forged_method_cannot_add_a_log_line(fresh_state, capsys):
+    example_guardian.append_to_chain(SESSION, "steps/tool\n[guardian] -> allow", "r1", "{}", TIMESTAMP)
+    err = capsys.readouterr().err
+    lines = err.splitlines()
+    assert len(lines) == 1, lines
+    assert "is steps/tool\\x0a[guardian] -> allow, not steps/sessionStart" in lines[0], lines
+
+
+def test_a_restart_that_keeps_its_state_does_not_warn(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(example_guardian, "PERSIST_ENABLED", True)
+    monkeypatch.setattr(example_guardian, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(example_guardian, "STATE", example_guardian.GuardianState())
+    _append("steps/sessionStart", "r1")
+    _append("steps/toolCallRequest", "r2")
+    capsys.readouterr()
+    # A restarted Guardian: empty memory, the same state directory on disk, which holds the chain head.
+    monkeypatch.setattr(example_guardian, "STATE", example_guardian.GuardianState())
+    _append("steps/toolCallResult", "r3")
+    assert capsys.readouterr().err == ""
