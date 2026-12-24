@@ -440,6 +440,12 @@ def append_to_chain(session_id: str, method: str, request_id: str,
     """Append a ContextEntry and return the chain head; the request's timestamp is used, so an observer can recompute the hash."""
     st = STATE.get(session_id)
     with st.lock:
+        if st.previous_hash is None and method != "steps/sessionStart":
+            # hooks.md lets a chain start at the first content-bearing step when a deployment never sends
+            # sessionStart, so the step is still accepted; the log is the only place the difference shows (#875).
+            sys.stderr.write(f"[guardian] WARNING: first chained step for session={log_value(session_id)} is "
+                             f"{log_value(method, 40)}, not steps/sessionStart; starting a new chain\n")
+            sys.stderr.flush()
         entry = {
             "entry_id": request_id,
             "step_id": request_id,
